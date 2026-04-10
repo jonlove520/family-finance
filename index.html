@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>年度计划开支计算器</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Roboto+Mono:wght@500&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --primary: #4A90A4;
+      --primary-light: #6BA8BA;
+      --income: #52C41A;
+      --expense: #FA5151;
+      --savings: #FA8C16;
+      --bg: #F7F9FC;
+      --card: #FFFFFF;
+      --text: #333333;
+      --text-secondary: #666666;
+      --border: #E8ECF0;
+      --shadow: 0 2px 12px rgba(0,0,0,0.06);
+    }
+    body { font-family: 'Noto Sans SC', -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.6; }
+    .container { max-width: 900px; margin: 0 auto; padding: 20px; }
+
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
+    .header h1 { font-size: 1.5rem; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 8px; }
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn { padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); cursor: pointer; font-size: 0.875rem; font-family: inherit; transition: all 0.2s; display: flex; align-items: center; gap: 6px; }
+    .btn:hover { border-color: var(--primary); color: var(--primary); }
+    .btn-sync { background: var(--primary); color: white; border-color: var(--primary); }
+    .btn-sync:hover { background: var(--primary-light); border-color: var(--primary-light); }
+    .btn-sync.syncing { opacity: 0.7; cursor: not-allowed; }
+
+    .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1001; }
+    .modal { background: var(--card); border-radius: 16px; padding: 24px; width: 90%; max-width: 420px; box-shadow: 0 8px 32px rgba(0,0,0,0.15); }
+    .modal h3 { margin-bottom: 16px; color: var(--primary); font-size: 1.1rem; }
+    .modal p { font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 16px; line-height: 1.5; }
+    .modal p a { color: var(--primary); text-decoration: none; }
+    .modal p a:hover { text-decoration: underline; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 4px; }
+    .form-group input { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem; font-family: inherit; outline: none; }
+    .form-group input:focus { border-color: var(--primary); }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+    .status-text { font-size: 0.8rem; color: var(--text-secondary); margin-top: 12px; text-align: center; }
+
+    .intro { background: var(--card); border-radius: 12px; padding: 16px 20px; margin-bottom: 20px; box-shadow: var(--shadow); }
+    .intro p { color: var(--text-secondary); font-size: 0.9rem; }
+    .intro strong { color: var(--primary); }
+
+    .card { background: var(--card); border-radius: 16px; padding: 20px; margin-bottom: 16px; box-shadow: var(--shadow); }
+    .card-header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    .card-header .icon { font-size: 1.25rem; }
+    .card-header h2 { font-size: 1.1rem; font-weight: 600; }
+    .card-header .total { margin-left: auto; font-family: 'Roboto Mono', monospace; font-size: 1.25rem; font-weight: 500; }
+
+    .income-card { border-left: 4px solid var(--income); }
+    .income-card .total { color: var(--income); }
+    .savings-card { border-left: 4px solid var(--savings); }
+    .savings-card .total { color: var(--savings); }
+    .expense-card { border-left: 4px solid var(--expense); }
+    .expense-card .total { color: var(--expense); }
+
+    .summary-card { background: linear-gradient(135deg, var(--primary), var(--primary-light)); color: white; border-left: none; }
+    .summary-card .card-header { border-bottom-color: rgba(255,255,255,0.2); }
+    .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 16px; }
+    .summary-item { text-align: center; padding: 12px; background: rgba(255,255,255,0.15); border-radius: 12px; }
+    .summary-item .label { font-size: 0.85rem; opacity: 0.9; margin-bottom: 4px; }
+    .summary-item .value { font-family: 'Roboto Mono', monospace; font-size: 1.3rem; font-weight: 500; }
+
+    .sub-section { background: var(--bg); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    .sub-section:last-child { margin-bottom: 0; }
+    .sub-section-title { font-size: 0.9rem; font-weight: 500; color: var(--text-secondary); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .sub-section-title .sub-total { font-family: 'Roboto Mono', monospace; color: var(--primary); }
+
+    .item-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .item-row:last-child { border-bottom: none; }
+    .item-row:hover .delete-btn { opacity: 1; }
+
+    .item-name { flex: 1; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.95rem; font-family: inherit; outline: none; transition: border-color 0.2s; min-width: 0; }
+    .item-name:focus { border-color: var(--primary); }
+
+    .item-amount { width: 120px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.95rem; font-family: 'Roboto Mono', monospace; outline: none; transition: border-color 0.2s; }
+
+    .period-select { width: 70px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem; font-family: inherit; outline: none; background: white; cursor: pointer; }
+    .period-select:focus { border-color: var(--primary); }
+
+    .delete-btn { width: 32px; height: 32px; border: none; background: transparent; color: var(--text-secondary); cursor: pointer; border-radius: 6px; opacity: 0; transition: all 0.2s; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+    .delete-btn:hover { background: #FFF2F0; color: var(--expense); }
+
+    .add-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 12px; border: 2px dashed var(--border); border-radius: 10px; background: transparent; color: var(--text-secondary); cursor: pointer; font-size: 0.9rem; font-family: inherit; transition: all 0.2s; margin-top: 12px; }
+    .add-btn:hover { border-color: var(--primary); color: var(--primary); background: rgba(74, 144, 164, 0.05); }
+
+    .footer-link { text-align: center; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); }
+    .footer-link a { color: var(--primary); text-decoration: none; font-size: 0.9rem; display: inline-flex; align-items: center; gap: 6px; }
+    .footer-link a:hover { text-decoration: underline; }
+
+    @media (max-width: 768px) {
+      .container { padding: 12px; }
+      .header h1 { font-size: 1.25rem; }
+      .card { padding: 16px; border-radius: 12px; }
+      .item-row { flex-wrap: wrap; }
+      .item-name { flex: 1 1 100%; order: 1; }
+      .item-amount { flex: 1; order: 3; }
+      .period-select { flex: 0 0 auto; order: 4; }
+      .delete-btn { order: 2; opacity: 1; margin-left: auto; }
+      .summary-grid { grid-template-columns: 1fr 1fr; }
+    }
+
+    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--text); color: white; padding: 12px 24px; border-radius: 8px; font-size: 0.9rem; opacity: 0; transition: all 0.3s; z-index: 1000; }
+    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+    .hidden-input { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>📅 年度计划开支计算器</h1>
+      <div class="header-actions">
+        <button class="btn btn-sync" id="syncBtn" onclick="toggleSyncModal()">☁️ 同步</button>
+        <button class="btn" onclick="exportData()">📤 导出</button>
+        <button class="btn" onclick="document.getElementById('importFile').click()">📥 导入</button>
+        <input type="file" id="importFile" class="hidden-input" accept=".json" onchange="importData(event)">
+      </div>
+    </header>
+
+    <div class="intro">
+      <p><strong>📌 这是年度财务规划工具</strong>，用于计算年度存储、保险、车险等长期规划费用，自动按月摊分显示。<br>
+      如需记录每月实际收支，请使用 <a href="monthly.html" style="color: var(--primary);">每月收支记录器</a>。</p>
+    </div>
+
+    <!-- 总收入 -->
+    <div class="card income-card">
+      <div class="card-header">
+        <span class="icon">💰</span>
+        <h2>家庭月收入（规划）</h2>
+        <span class="total" id="totalIncome">¥0</span>
+      </div>
+      <div class="sub-section">
+        <div class="sub-section-title">
+          <span>👨 男方收入</span>
+          <span class="sub-total" id="maleIncomeTotal">¥0</span>
+        </div>
+        <div id="maleIncomeList"></div>
+        <button class="add-btn" onclick="addItem('maleIncome', '男')"><span>+</span> 添加收入项</button>
+      </div>
+      <div class="sub-section">
+        <div class="sub-section-title">
+          <span>👩 女方收入</span>
+          <span class="sub-total" id="femaleIncomeTotal">¥0</span>
+        </div>
+        <div id="femaleIncomeList"></div>
+        <button class="add-btn" onclick="addItem('femaleIncome', '女')"><span>+</span> 添加收入项</button>
+      </div>
+    </div>
+
+    <!-- 年度存储账户 -->
+    <div class="card savings-card">
+      <div class="card-header">
+        <span class="icon">📈</span>
+        <h2>年度存储与保险规划</h2>
+        <span class="total" id="totalSavings">¥0/月</span>
+      </div>
+      <div class="sub-section">
+        <div class="sub-section-title">
+          <span>👨 男方年度存储</span>
+          <span class="sub-total" id="maleSavingsTotal">¥0/月</span>
+        </div>
+        <div id="maleSavingsList"></div>
+        <button class="add-btn" onclick="addItem('maleSavings', '男')"><span>+</span> 添加项目</button>
+      </div>
+      <div class="sub-section">
+        <div class="sub-section-title">
+          <span>👩 女方年度存储</span>
+          <span class="sub-total" id="femaleSavingsTotal">¥0/月</span>
+        </div>
+        <div id="femaleSavingsList"></div>
+        <button class="add-btn" onclick="addItem('femaleSavings', '女')"><span>+</span> 添加项目</button>
+      </div>
+    </div>
+
+    <!-- 固定支出账户 -->
+    <div class="card expense-card">
+      <div class="card-header">
+        <span class="icon">💳</span>
+        <h2>日常固定支出</h2>
+        <span class="total" id="totalDailyExpense">¥0</span>
+      </div>
+      <div class="sub-section">
+        <div class="sub-section-title">
+          <span>👨 男方日常支出</span>
+          <span class="sub-total" id="maleDailyTotal">¥0</span>
+        </div>
+        <div id="maleDailyList"></div>
+        <button class="add-btn" onclick="addItem('maleDaily', '男')"><span>+</span> 添加支出项</button>
+      </div>
+      <div class="sub-section">
+        <div class="sub-section-title">
+          <span>👩 女方日常支出</span>
+          <span class="sub-total" id="femaleDailyTotal">¥0</span>
+        </div>
+        <div id="femaleDailyList"></div>
+        <button class="add-btn" onclick="addItem('femaleDaily', '女')"><span>+</span> 添加支出项</button>
+      </div>
+    </div>
+
+    <!-- 统计汇总 -->
+    <div class="card summary-card">
+      <div class="card-header">
+        <span class="icon">📊</span>
+        <h2>年度财务规划汇总</h2>
+      </div>
+      <div class="summary-grid">
+        <div class="summary-item">
+          <div class="label">👨 男方规划支出</div>
+          <div class="value" id="maleTotalExpense">¥0</div>
+        </div>
+        <div class="summary-item">
+          <div class="label">👩 女方规划支出</div>
+          <div class="value" id="femaleTotalExpense">¥0</div>
+        </div>
+        <div class="summary-item">
+          <div class="label">💸 规划总支出</div>
+          <div class="value" id="totalExpense">¥0</div>
+        </div>
+        <div class="summary-item">
+          <div class="label">💵 月度结余</div>
+          <div class="value" id="balance">¥0</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-link">
+      <a href="monthly.html">📝 前往每月收支记录器 →</a>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- 同步设置弹窗 -->
+  <div class="modal-overlay" id="syncModal" style="display:none;">
+    <div class="modal">
+      <h3>☁️ Gitee Gist 云同步设置</h3>
+      <p>使用 Gitee Gist 免费存储你的数据，实现多设备同步。</p>
+      <div class="form-group">
+        <label>Personal Access Token</label>
+        <input type="password" id="gistToken" placeholder="在 Gitee 设置中生成">
+      </div>
+      <div class="form-group">
+        <label>Gist ID（首次留空，会自动创建）</label>
+        <input type="text" id="gistId" placeholder="首次留空">
+      </div>
+      <p style="font-size:0.8rem; margin-top:8px;">
+        <a href="https://gitee.com/profile/personal_access_tokens" target="_blank">→ 点击这里生成 Token</a><br>
+        生成时勾选 <strong>gist</strong> 权限
+      </p>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeSyncModal()">取消</button>
+        <button class="btn btn-sync" onclick="saveSyncSettings()">保存并同步</button>
+      </div>
+      <div class="status-text" id="syncStatus"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'annual_budget_plan';
+    const GIST_TOKEN_KEY = 'gitee_gist_token';
+    const GIST_ID_KEY = 'gitee_gist_id';
+    const GIST_FILENAME = 'annual_budget_data.json';
+    let data = {};
+
+    function getDefaultData() {
+      return {
+        // 月收入（按月输入）
+        maleIncome: [
+          { name: '男方月收入', amount: 9500, period: '月' }
+        ],
+        femaleIncome: [
+          { name: '女方月收入', amount: 6600, period: '月' }
+        ],
+        // 年度存储（按年输入，自动/12显示月均）
+        maleSavings: [
+          { name: '车保险费', amount: 2300, period: '年' },
+          { name: '车保养费', amount: 2200, period: '年' },
+          { name: '男红包', amount: 3500, period: '年' },
+          { name: '保险', amount: 2500, period: '年' },
+          { name: '医疗健康储备', amount: 2040, period: '年' },
+          { name: '电/燃气', amount: 4800, period: '年' }
+        ],
+        femaleSavings: [
+          { name: '助学贷', amount: 96000, period: '年' },
+          { name: '物业费', amount: 3300, period: '年' },
+          { name: '车位管理费', amount: 1200, period: '年' },
+          { name: '女红包', amount: 3300, period: '年' }
+        ],
+        // 日常支出（按月输入）
+        maleDaily: [
+          { name: '房贷', amount: 5910, period: '月' },
+          { name: '交通', amount: 200, period: '月' },
+          { name: '吃饭', amount: 1200, period: '月' },
+          { name: '话费', amount: 40, period: '月' },
+          { name: '养老', amount: 300, period: '月' }
+        ],
+        femaleDaily: [
+          { name: '装修贷', amount: 857.16, period: '月' },
+          { name: '手机分期', amount: 691, period: '月' },
+          { name: '交通', amount: 200, period: '月' },
+          { name: '吃饭', amount: 1500, period: '月' },
+          { name: '话费', amount: 100, period: '月' },
+          { name: '宝宝奶粉', amount: 1000, period: '月' },
+          { name: '宝宝尿布', amount: 300, period: '月' },
+          { name: '宝宝其他', amount: 200, period: '月' },
+          { name: '养老', amount: 200, period: '月' },
+          { name: '娱乐旅行', amount: 280, period: '月' },
+          { name: '日常消耗品', amount: 300, period: '月' }
+        ]
+      };
+    }
+
+    function formatMoney(n) {
+      return (parseFloat(n) || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function toMonthly(amount, period) {
+      return period === '年' ? amount / 12 : amount;
+    }
+
+    function sumToMonthly(items) {
+      return items.reduce((s, i) => s + toMonthly(parseFloat(i.amount) || 0, i.period), 0);
+    }
+
+    function sumAmounts(items) {
+      return items.reduce((s, i) => s + (parseFloat(i.amount) || 0), 0);
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = 'toast show';
+      setTimeout(() => t.classList.remove('show'), 2000);
+    }
+
+    function getContainerId(cat) {
+      const map = { maleIncome: 'maleIncomeList', femaleIncome: 'femaleIncomeList', maleSavings: 'maleSavingsList', femaleSavings: 'femaleSavingsList', maleDaily: 'maleDailyList', femaleDaily: 'femaleDailyList' };
+      return map[cat] || '';
+    }
+
+    function renderList(cat, containerId) {
+      const container = document.getElementById(containerId);
+      const items = data[cat] || [];
+      container.innerHTML = items.map((item, i) => `
+        <div class="item-row">
+          <input type="text" class="item-name" value="${item.name}" onchange="updateItem('${cat}', ${i}, 'name', this.value)">
+          <input type="number" class="item-amount" value="${item.amount}" onchange="updateItem('${cat}', ${i}, 'amount', this.value)" step="0.01">
+          <select class="period-select" onchange="updateItem('${cat}', ${i}, 'period', this.value)">
+            <option value="月" ${item.period === '月' ? 'selected' : ''}>按月</option>
+            <option value="年" ${item.period === '年' ? 'selected' : ''}>按年</option>
+          </select>
+          <button class="delete-btn" onclick="deleteItem('${cat}', ${i})">×</button>
+        </div>
+      `).join('');
+    }
+
+    function renderAllLists() {
+      ['maleIncome', 'femaleIncome', 'maleSavings', 'femaleSavings', 'maleDaily', 'femaleDaily'].forEach(cat => {
+        renderList(cat, getContainerId(cat));
+      });
+      calculateTotals();
+    }
+
+    function calculateTotals() {
+      const maleIncome = sumAmounts(data.maleIncome || []);
+      const femaleIncome = sumAmounts(data.femaleIncome || []);
+      document.getElementById('maleIncomeTotal').textContent = '¥' + formatMoney(maleIncome);
+      document.getElementById('femaleIncomeTotal').textContent = '¥' + formatMoney(femaleIncome);
+      document.getElementById('totalIncome').textContent = '¥' + formatMoney(maleIncome + femaleIncome);
+
+      const maleSavings = sumToMonthly(data.maleSavings || []);
+      const femaleSavings = sumToMonthly(data.femaleSavings || []);
+      document.getElementById('maleSavingsTotal').textContent = '¥' + formatMoney(maleSavings) + '/月';
+      document.getElementById('femaleSavingsTotal').textContent = '¥' + formatMoney(femaleSavings) + '/月';
+      document.getElementById('totalSavings').textContent = '¥' + formatMoney(maleSavings + femaleSavings) + '/月';
+
+      const maleDaily = sumToMonthly(data.maleDaily || []);
+      const femaleDaily = sumToMonthly(data.femaleDaily || []);
+      document.getElementById('maleDailyTotal').textContent = '¥' + formatMoney(maleDaily);
+      document.getElementById('femaleDailyTotal').textContent = '¥' + formatMoney(femaleDaily);
+      document.getElementById('totalDailyExpense').textContent = '¥' + formatMoney(maleDaily + femaleDaily);
+
+      const maleTotal = maleSavings + maleDaily;
+      const femaleTotal = femaleSavings + femaleDaily;
+      const totalExpense = maleTotal + femaleTotal;
+      const totalIncome = maleIncome + femaleIncome;
+
+      document.getElementById('maleTotalExpense').textContent = '¥' + formatMoney(maleTotal);
+      document.getElementById('femaleTotalExpense').textContent = '¥' + formatMoney(femaleTotal);
+      document.getElementById('totalExpense').textContent = '¥' + formatMoney(totalExpense);
+      
+      const balance = totalIncome - totalExpense;
+      document.getElementById('balance').textContent = '¥' + formatMoney(balance);
+    }
+
+    function addItem(cat, gender) {
+      const names = { maleIncome: '男方其他收入', femaleIncome: '女方其他收入', maleSavings: '男方新项目', femaleSavings: '女方新项目', maleDaily: '男方新支出', femaleDaily: '女方新支出' };
+      if (!data[cat]) data[cat] = [];
+      data[cat].push({ name: names[cat] || '新项目', amount: 0, period: '月' });
+      renderList(cat, getContainerId(cat));
+      calculateTotals();
+      saveData();
+    }
+
+    function updateItem(cat, i, field, value) {
+      if (!data[cat]) return;
+      data[cat][i][field] = field === 'amount' ? parseFloat(value) || 0 : value;
+      calculateTotals();
+      saveData();
+    }
+
+    function deleteItem(cat, i) {
+      if (!data[cat]) return;
+      data[cat].splice(i, 1);
+      renderList(cat, getContainerId(cat));
+      calculateTotals();
+      saveData();
+      showToast('已删除');
+    }
+
+    function saveData() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      const token = localStorage.getItem(GIST_TOKEN_KEY);
+      const gistId = localStorage.getItem(GIST_ID_KEY);
+      if (token && gistId) {
+        syncToGistSilently(token, gistId);
+      }
+    }
+
+    async function syncToGistSilently(token, gistId) {
+      try {
+        await updateGist(token, gistId, data);
+      } catch (err) {
+        console.log('自动同步失败:', err.message);
+      }
+    }
+
+    function toggleSyncModal() {
+      const modal = document.getElementById('syncModal');
+      const modalStyle = modal.style.display;
+      if (modalStyle === 'none') {
+        document.getElementById('gistToken').value = localStorage.getItem(GIST_TOKEN_KEY) || '';
+        document.getElementById('gistId').value = localStorage.getItem(GIST_ID_KEY) || '';
+        document.getElementById('syncStatus').textContent = '';
+        modal.style.display = 'flex';
+      } else {
+        modal.style.display = 'none';
+      }
+    }
+
+    function closeSyncModal() {
+      document.getElementById('syncModal').style.display = 'none';
+    }
+
+    async function saveSyncSettings() {
+      const token = document.getElementById('gistToken').value.trim();
+      const gistId = document.getElementById('gistId').value.trim();
+      const statusEl = document.getElementById('syncStatus');
+
+      if (!token) {
+        statusEl.textContent = '⚠️ 请输入 Token';
+        return;
+      }
+
+      localStorage.setItem(GIST_TOKEN_KEY, token);
+      localStorage.setItem(GIST_ID_KEY, gistId);
+      updateSyncButton(true);
+      statusEl.textContent = '🔄 正在同步...';
+
+      try {
+        if (gistId) {
+          await updateGist(token, gistId, data);
+          statusEl.textContent = '✅ 同步成功！数据已保存';
+        } else {
+          const newGistId = await createGist(token, data);
+          localStorage.setItem(GIST_ID_KEY, newGistId);
+          document.getElementById('gistId').value = newGistId;
+          statusEl.textContent = '✅ 首次同步成功！Gist ID 已保存';
+        }
+        showToast('同步成功');
+      } catch (err) {
+        statusEl.textContent = '❌ 同步失败: ' + err.message;
+        showToast('同步失败');
+      }
+    }
+
+    function updateSyncButton(hasConfig) {
+      const btn = document.getElementById('syncBtn');
+      if (hasConfig) {
+        btn.innerHTML = '☁️ 同步';
+        btn.classList.remove('btn');
+        btn.classList.add('btn-sync');
+      } else {
+        btn.innerHTML = '☁️ 同步';
+      }
+    }
+
+    async function createGist(token, dataObj) {
+      const response = await fetch('https://gitee.com/api/v5/gists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          access_token: token,
+          description: '年度计划开支数据备份',
+          public: false,
+          files: { [GIST_FILENAME]: { content: JSON.stringify(dataObj, null, 2) } }
+        })
+      });
+      if (!response.ok) { const err = await response.json(); throw new Error(err.message || '创建失败'); }
+      return (await response.json()).id;
+    }
+
+    async function updateGist(token, gistId, dataObj) {
+      const response = await fetch(`https://gitee.com/api/v5/gists/${gistId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          access_token: token,
+          description: '年度计划开支数据备份 - ' + new Date().toLocaleString('zh-CN'),
+          files: { [GIST_FILENAME]: { content: JSON.stringify(dataObj, null, 2) } }
+        })
+      });
+      if (!response.ok) { const err = await response.json(); throw new Error(err.message || '更新失败'); }
+    }
+
+    async function loadFromGist() {
+      const token = localStorage.getItem(GIST_TOKEN_KEY);
+      const gistId = localStorage.getItem(GIST_ID_KEY);
+      if (!token || !gistId) return null;
+      try {
+        const response = await fetch(`https://gitee.com/api/v5/gists/${gistId}?access_token=${token}`);
+        if (!response.ok) {
+          if (response.status === 404) localStorage.removeItem(GIST_ID_KEY);
+          return null;
+        }
+        const gist = await response.json();
+        const file = gist.files[GIST_FILENAME];
+        if (file) return JSON.parse(file.content);
+      } catch (err) { console.error('从 Gist 加载失败:', err); }
+      return null;
+    }
+
+    async function loadData() {
+      const gistData = await loadFromGist();
+      if (gistData) {
+        data = gistData;
+        saveData();
+        renderAllLists();
+        updateSyncButton(true);
+        return;
+      }
+      const stored = localStorage.getItem(STORAGE_KEY);
+      data = stored ? JSON.parse(stored) : getDefaultData();
+      renderAllLists();
+      const hasGistConfig = localStorage.getItem(GIST_TOKEN_KEY);
+      updateSyncButton(!!hasGistConfig);
+    }
+
+    function exportData() {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = '年度计划开支_' + new Date().toISOString().slice(0, 10) + '.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已导出');
+    }
+
+    function importData(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        try {
+          data = JSON.parse(ev.target.result);
+          saveData();
+          renderAllLists();
+          showToast('导入成功');
+        } catch (err) { showToast('导入失败'); }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
